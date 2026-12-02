@@ -51,26 +51,64 @@ jobs:
           # Keep going so last-known-good CSVs and the status page can still deploy.
           exit 0
 
+      
       - name: Commit changed files in docs
         id: commit_docs
         if: github.ref == 'refs/heads/main'
         shell: bash
         run: |
           set +e
+
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
           git add docs/
+
+          status=0
+
           if git diff --cached --quiet; then
             echo "No changes in docs; no commit needed."
           else
-            git commit -m "Update unit trust price data"
-            commit_status=$?
-            if [ "${commit_status}" -eq 0 ]; then
-              git push
-              commit_status=$?
+            if ! git commit -m "Update unit trust price data"; then
+              echo "Failed to create commit."
+              status=1
+            else
+              pushed=false
+
+              # Retry in case main changes while this workflow is running.
+              for attempt in 1 2 3; do
+                echo "Push attempt ${attempt}/3"
+
+                if ! git fetch origin main; then
+                  echo "Failed to fetch latest main."
+                  status=1
+                  break
+                fi
+
+                # Put our price-data commit on top of the latest main.
+                if ! git rebase origin/main; then
+                  echo "Rebase conflict. Aborting rebase."
+                  git rebase --abort || true
+                  status=1
+                  break
+                fi
+
+                if git push origin HEAD:main; then
+                  echo "Successfully pushed updated price data."
+                  pushed=true
+                  break
+                fi
+
+                echo "Push failed; will retry with the latest main."
+              done
+
+              if [ "${pushed}" != "true" ]; then
+                status=1
+              fi
             fi
           fi
-          echo "exit_code=${commit_status:-0}" >> "${GITHUB_OUTPUT}"
+
+          echo "exit_code=${status}" >> "${GITHUB_OUTPUT}"
           exit 0
 
       - name: Configure GitHub Pages
