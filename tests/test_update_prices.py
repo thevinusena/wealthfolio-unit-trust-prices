@@ -113,12 +113,34 @@ class MergeAndCsvTests(unittest.TestCase):
         self.assertEqual([r.date for r in merged], ["2026-11-18", "2026-11-19", "2026-11-20"])
         self.assertEqual(merged[1].close, "3836.7600")
 
-    def test_refuses_shortened_incoming_history(self) -> None:
+    def test_preserves_saved_rows_when_source_drops_only_oldest_dates(self) -> None:
+        existing = {
+            "2025-10-29": collector.PriceRecord("CCGF", "2025-10-29", "163.8400"),
+            "2025-10-30": collector.PriceRecord("CCGF", "2025-10-30", "164.2800"),
+            "2025-10-31": collector.PriceRecord("CCGF", "2025-10-31", "164.3500"),
+            "2025-11-03": collector.PriceRecord("CCGF", "2025-11-03", "164.5200"),
+        }
+        incoming = [
+            collector.PriceRecord("CCGF", "2025-11-03", "164.5200"),
+            collector.PriceRecord("CCGF", "2025-11-04", "165.5000"),
+        ]
+        merged = collector.merge_history("CCGF", incoming, existing)
+        self.assertEqual(
+            [record.date for record in merged],
+            ["2025-10-29", "2025-10-30", "2025-10-31", "2025-11-03", "2025-11-04"],
+        )
+
+    def test_refuses_missing_saved_dates_inside_overlapping_range(self) -> None:
         existing = {
             "2026-11-18": collector.PriceRecord("FCMMF", "2026-11-18", "3835.0000"),
             "2026-11-19": collector.PriceRecord("FCMMF", "2026-11-19", "3836.0000"),
+            "2026-11-20": collector.PriceRecord("FCMMF", "2026-11-20", "3837.0000"),
         }
-        incoming = [collector.PriceRecord("FCMMF", "2026-11-20", "3837.6600")]
+        incoming = [
+            collector.PriceRecord("FCMMF", "2026-11-18", "3835.0000"),
+            collector.PriceRecord("FCMMF", "2026-11-20", "3837.0000"),
+            collector.PriceRecord("FCMMF", "2026-11-21", "3838.0000"),
+        ]
         with self.assertRaises(collector.FundUpdateError):
             collector.merge_history("FCMMF", incoming, existing)
 

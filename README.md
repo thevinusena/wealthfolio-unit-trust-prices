@@ -15,7 +15,7 @@ The feed is configured for these funds:
 1. GitHub Actions runs the Python collector once a day at **13:30 UTC (19:00 Sri Lanka time)**. You can also start it manually from the Actions tab.
 2. The collector fetches each configured CeylonFunds fund page and extracts the dated price points from the page's Next.js Flight payload.
 3. It uses `buying_price` as `close`. CeylonFunds describes the price used for its price-return calculations as the bid price, i.e. the price an investor receives on redemption. This is the appropriate side for Wealthfolio portfolio valuation.
-4. It merges incoming history with saved CSV history. Previously saved dates are retained if the website later returns a shorter history.
+4. It merges incoming history with saved CSV history. Previously saved dates are retained if the website later stops returning the oldest dates in its archive.
 5. The collector writes the CSVs and a human-readable index into `docs/`.
 6. GitHub Actions commits changed files under `docs/` and deploys that directory to GitHub Pages.
 
@@ -27,7 +27,7 @@ The feed is configured for these funds:
 - CeylonFunds says its public price history begins on **1 October 2025**.
 - CeylonFunds describes its data as reproduced from published sources and says it does not independently audit the source data. Verify material prices against the relevant fund manager or UTASL before relying on them.
 - The collector records the page's actual `price_date`; it does not use the fetch date, estimate missing prices, interpolate, or forward-fill.
-- If a page cannot be fetched or parsed, returns no price points, contains invalid values, or appears to return a shortened history, the previous valid CSV for that fund is retained. Other funds continue to be processed. The workflow deploys last-known-good data where available and then reports an overall failure so the problem is visible in Actions.
+- If a page cannot be fetched or parsed, returns no price points, contains invalid values, or omits saved dates from within the overlapping history, the previous valid CSV for that fund is retained. If only the oldest dates have disappeared from the source archive, those saved rows are preserved while newer source rows are merged. Other funds continue to be processed. The workflow deploys last-known-good data where available and reports an overall failure when a fund's update is rejected.
 - A successful fetch does not guarantee that a new price was published that day. Check the publication date and freshness shown on `index.html`.
 - The source page format can change. If that happens, parsing should fail safely rather than invent prices.
 
@@ -182,9 +182,9 @@ After creating the provider, open each security's **Edit → Market data** setti
 
 CeylonFunds may have changed its Next.js page structure or the initial HTML may no longer contain the expected price data. The script intentionally refuses to write a new file in that case. Inspect the page response and update the parser only after confirming the new data structure.
 
-### A fund reports that incoming history is shorter than the saved history
+### A fund reports missing dates in the overlapping history
 
-The collector treats this as a possible incomplete response and keeps the existing CSV. Check whether CeylonFunds has shortened its public archive or whether the fetch was partial. Do not delete saved history merely to make the run pass.
+The collector treats missing saved dates inside the returned date range as a possible partial response and keeps the existing CSV. Check the source page and retry before relying on new prices. If CeylonFunds has removed only its oldest dates, the collector preserves those saved rows and can merge the newer source history without deleting data.
 
 ### Latest publication date looks old
 

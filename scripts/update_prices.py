@@ -411,10 +411,20 @@ def merge_history(
     if not incoming:
         raise FundUpdateError(f"No incoming records for {symbol}; refusing to write.")
 
-    if existing and len(incoming) < len(existing):
+    incoming_dates = {record.date for record in incoming}
+    incoming_earliest = min(incoming_dates)
+    missing_in_overlap = sorted(
+        saved_date
+        for saved_date in existing
+        if saved_date not in incoming_dates and saved_date >= incoming_earliest
+    )
+    if missing_in_overlap:
+        preview = ", ".join(missing_in_overlap[:5])
+        suffix = "…" if len(missing_in_overlap) > 5 else ""
         raise FundUpdateError(
-            f"Incoming history for {symbol} has {len(incoming)} rows but the saved file "
-            f"has {len(existing)}. This may be a shortened/partial extraction; keeping old files."
+            f"Incoming history for {symbol} is missing {len(missing_in_overlap)} saved "
+            f"date(s) within the overlapping range ({preview}{suffix}); this may be a "
+            "partial extraction, so keeping old files."
         )
 
     incoming_latest = max(record.date for record in incoming)
