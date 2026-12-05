@@ -28,6 +28,13 @@ jobs:
         with:
           persist-credentials: true
 
+      - name: Refresh main checkout before collection
+        if: github.ref == 'refs/heads/main'
+        shell: bash
+        run: |
+          git fetch origin main
+          git reset --hard origin/main
+
       - name: Set up Python
         uses: actions/setup-python@v7
         with:
